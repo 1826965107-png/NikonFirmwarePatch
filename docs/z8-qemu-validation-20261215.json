@@ -1,0 +1,102 @@
+{
+  "date": "2026-12-15",
+  "scope": "Z8 QEMU full-lab still-photo RAW validation; simulated environment only",
+  "qemu": {
+    "version": "11.1.1",
+    "binary_sha256": "f578fe569c99237cf22327597eaee5972e3cfeac4dfb8a9d3adc339266d661e6",
+    "binary_bytes": 39124848
+  },
+  "profiles": {
+    "stock_c311": {
+      "firmware_version": "Ver.03.11",
+      "main_sha256": "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853"
+    },
+    "merged_experiment_c422": {
+      "firmware_version": "Ver.04.22",
+      "package_sha256": "d821e6a1e46a7358dba6cb2e2f10559f646831093a3bfa7861ee77b72206da50",
+      "main_sha256": "a8ca62b380372856f6c5360cc700b7e89215f911c34b6e6ed05024fd7d5a87e3"
+    }
+  },
+  "cases": [
+    {
+      "id": "raw-19",
+      "profile": "merged_experiment_c422",
+      "result": "PASS",
+      "menu_recipe": "raw-recording/lossless + image-quality/RAW",
+      "card_file": "DCIM/100NCZ_8/DSC_0001.NEF",
+      "nef_bytes": 35290494,
+      "nef_sha256": "5ef8ed9f69f110d06beeca665e3222fa9e2a2aee7eacc57492de707493b25482",
+      "decoder": "LibRaw/rawpy 0.27.1",
+      "decoded": true,
+      "raw_size": [
+        8280,
+        5520
+      ],
+      "raw_pattern": [
+        [
+          0,
+          1
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "raw_min": 40,
+      "raw_max": 14683,
+      "raw_mean": 2366.4677292279284,
+      "dsp_channel0_table": {
+        "requests": 1,
+        "completed": 1,
+        "replies": 1,
+        "acks": 1,
+        "reject": 0,
+        "bytes_written": 0,
+        "original_dsp_execution": false,
+        "semantic_transform_executed": false
+      },
+      "unknown_access_count": 0,
+      "model_reject_count": 0
+    },
+    {
+      "id": "raw-20",
+      "profile": "stock_c311",
+      "result": "PASS",
+      "menu_recipe": "raw-recording/lossless + image-quality/RAW",
+      "card_file": "DCIM/100NCZ_8/DSC_0001.NEF",
+      "nef_bytes": 35290494,
+      "nef_sha256": "bb0e29820b27efac51c2ff105bdee76bd8c8d54ecd2e19cd4ec5412ad0e6b481",
+      "decoder": "LibRaw/rawpy 0.27.1",
+      "decoded": true,
+      "raw_size": [
+        8280,
+        5520
+      ],
+      "raw_pattern": [
+        [
+          0,
+          1
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "raw_min": 40,
+      "raw_max": 14683,
+      "raw_mean": 2366.4677292279284,
+      "unknown_access_count": 0,
+      "model_reject_count": 0
+    }
+  ],
+  "stock_vs_merged": {
+    "decoded_uint16_raw_pixel_sha256": "da573add79825280fa9b6823519dcc1fed2b152fe8697f1cf59d9aeaf999fb9a",
+    "equal": true
+  },
+  "limits": [
+    "QEMU functional result only; real camera, lens, autofocus inference, thermal behavior, codecs and flashing safety are not validated.",
+    "DSP channel-0 opcode 0x6 model validates descriptors and provides control-plane completion only; no vendor table transform is executed.",
+    "Default high-efficiency RAW path uses a functional HE placeholder stream and is not validated as a standard decodable NEF.",
+    "No vendor firmware, generated firmware, NEF, virtual-card image or QEMU binary is included in this repository."
+  ]
+}

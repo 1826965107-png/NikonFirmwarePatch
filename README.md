@@ -115,6 +115,7 @@ python verify.py Z_8_0311.bin build/all/Z_8_0408.bin --features video-recording 
 - [Log 设置与后期流程](docs/log-colour.md)、[色彩报告：中文](docs/log-colour-report.md)／[English](docs/log-colour-report.en.md)、[后期 F LUT](luts/README.md)
 - [SDR HEIF](docs/sdr-heif.md)、[照片裁切比例](docs/photo-crop.md)、[像素位移合成](docs/pixelshift.md)
 - [RAW 预拍](docs/raw-precapture.md)
+- [Z8 QEMU 与民间固件测试笔记](docs/z8-qemu-firmware-testing-notes.md)
 - [当前验证](docs/validation.md)、[已知问题](docs/known-issues.md)、[更新日志](CHANGELOG.md)
 
 [发布包内容和验证流程](docs/releases.md)列出维护者回归命令；构建组合回归可运行 `python tests/validate_combinations.py --stock /path/to/Z_8_0311.bin --report build/combinations.json`，需要审阅过的源码编译器。
@@ -228,6 +229,7 @@ The version format is `NN.NN`; the internal tag is one lowercase letter followed
 - [Log settings and grading workflow](docs/log-colour.md#english), colour report in [Chinese](docs/log-colour-report.md) or [English](docs/log-colour-report.en.md), and [F LUT for post](luts/README.md)
 - [SDR HEIF](docs/sdr-heif.md#english), [still crop ratios](docs/photo-crop.md#english) and [pixel-shift merge](docs/pixelshift.md#english)
 - [RAW pre-capture](docs/raw-precapture.md#english)
+- [Z8 QEMU and unofficial firmware testing notes (Chinese)](docs/z8-qemu-firmware-testing-notes.md)
 - [Current validation](docs/validation.md), [known limits](docs/known-issues.md) and [changelog](CHANGELOG.md)
 
 [Release contents and verification](docs/releases.md) lists the maintainer checks. Run the combination regression with `python tests/validate_combinations.py --stock /path/to/Z_8_0311.bin --report build/combinations.json` using the reviewed source compiler.
