@@ -12,8 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE = ROOT.parent
-QEMU = os.environ.get('Z5II_QEMU', '/home/z8lab/z8-qemu/.build/build/qemu-system-aarch64')
-WSL_DISTRO = os.environ.get('Z5II_WSL_DISTRO', 'Ubuntu-24.04')
+QEMU = '/home/z8lab/z8-qemu/.build/build/qemu-system-aarch64'
 DEFAULT_FIRMWARE = ROOT / 'work/z5ii-c120-decrypted/components/eg2270_0120i0.bi'
 
 
@@ -35,28 +34,16 @@ def main() -> int:
     parser.add_argument('--tag', required=True)
     parser.add_argument('--seconds', type=int, default=10)
     parser.add_argument('--ram-mib', type=int, default=1024)
-    parser.add_argument('--smp', default='4')
-    parser.add_argument('--qemu', default=QEMU, help='WSL path to the patched qemu-system-aarch64 binary')
-    parser.add_argument('--wsl-distro', default=WSL_DISTRO)
     args = parser.parse_args()
 
     if not args.firmware.is_file():
         raise SystemExit(f'firmware not found: {args.firmware}')
 
     properties = list(args.properties)
-    smp = args.smp
     if args.properties_json:
         profile = json.loads(args.properties_json.read_text(encoding='utf-8'))
         excluded = set(args.exclude_property)
         properties.extend(p for p in profile.get('properties', []) if p.split('=', 1)[0] not in excluded)
-        smp = profile.get('smp', smp)
-    resolved = []
-    for item in properties:
-        if item.startswith('mcu-image=') and not item.split('=', 1)[1].startswith('/'):
-            value = ROOT / item.split('=', 1)[1]
-            item = 'mcu-image=' + to_wsl(value)
-        resolved.append(item)
-    properties = resolved
 
     machine = args.machine
     if properties:
@@ -66,10 +53,10 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=False)
 
     command = [
-        'wsl.exe', '-d', args.wsl_distro, '--exec', 'timeout', f'{args.seconds}s',
-        args.qemu, '-M', machine, '-kernel', to_wsl(args.firmware),
+        'wsl.exe', '-d', 'Ubuntu-24.04', '--exec', 'timeout', f'{args.seconds}s',
+        QEMU, '-M', machine, '-kernel', to_wsl(args.firmware),
         '-accel', 'tcg,thread=single', '-icount', 'shift=0,sleep=on',
-        '-smp', smp, '-m', f'{args.ram_mib}M', '-display', 'none',
+        '-smp', '4', '-m', f'{args.ram_mib}M', '-display', 'none',
         '-serial', 'none', '-monitor', 'none', '-no-reboot',
     ]
     completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

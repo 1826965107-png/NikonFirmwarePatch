@@ -1,79 +1,79 @@
-# Z5 II QEMU emulator research
+# Z5 II QEMU 模拟器研究
 
-This directory collects offline emulator research for a Nikon Z5 II C1.20 machine built on the Z8 QEMU family. It contains original scripts, machine profiles, a research patch and notes. It contains no Nikon firmware, decrypted firmware components, RSA/AES key material, captured images or QEMU binaries.
+本目录是在 Z8 QEMU 机身实现上推进 Nikon Z5 II C1.20 离线模拟的研究区。当前已解析官方固件和 GPL 源码，加入独立的 `nikon-z5ii-lab` 机身，让原厂 EG 主固件与真实 EX MCU 固件联合运行，并定位到扫描输出、外部按键矩阵和主控界面启动之间的下一处卡点。
 
-## Current status (2026-12-15)
+## 当前结果
 
-- Official Z5 II C1.20 firmware `Z5_2_0120.bin` was decrypted in memory and all 5 component CRC16 values plus the package CRC16 passed.
-- The official v1.20 GPL source was used to confirm the Linux 4.14.313 device tree, including the `0xA07800000` memory node and the `0x17830000` SDHCI node.
-- A separate QEMU machine type, `nikon-z5ii-lab`, was added to the Z8 QEMU family. Existing Z8 startup output was unchanged in a comparison against the pre-patch Z8 binary.
-- The stock Z5 II EG component now runs through graphics image commands, NAND, task1500, USB/PHY and ADC initialization, and reaches a 30-second stable idle state with no unknown accesses or model rejects.
-- The stock Z5 II external MCU component `ex2270_010000.bi` runs under the existing STM32F469 model. In a 20-second run, the two sides exchanged 23 main-to-MCU frames and 1,261 MCU-to-main frames with `bad_frames=0`.
-- A Z5 II-only SDHCI mapping at `0x17820000` and the observed vendor registers were added. A 60-second run reaches the next unmodeled block by reading `0x1782823c` at `PC=0x40292768`.
-- The `engine1548` scanout path is enabled but has not activated yet. Menu input and the Linux side have not been brought up.
+- 官方 Z5 II C1.20 固件 `Z5_2_0120.bin` 的 SHA-256 为 `96fa8c2d735864c4c612dee498818f2e3b6911458b13ad55befcfe9ffdf35af9`。5 个组件和整包 CRC16 均通过。
+- 官方 GPL 源码已核对。设备树中的 `memory@A07800000`、串口和 `rdinit=/sbin/init keepinitrd` 等信息与固件内 DTB 一致。LI 内 Linux 尚未实际启动。
+- 最新 QEMU 二进制为 `work/qemu-system-aarch64.z5ii-036-matrix`，SHA-256 为 `5939467f1e160e7172103687ce6fbbebadae1a29c3d19fe98db3a2cb451a4864`。对应补丁可以干净应用到本地 Z8 QEMU 基线。
+- `state-z5ii-036` 运行 90 秒后没有未知访问、模型拒绝或采集错误。主控与外部 MCU 交换了 123 个主控帧和 13,442 个 MCU 帧，`bad_frames=0`。
+- `engine1548` 扫描输出已经活动，状态为 `active=true, ticks=86, acks=87`，但 `frames=0, width=0, height=0`。定时 VSync 已运行，显示层描述符仍未填写。
+- 已确认 Z5 II EX 固件不使用 Z8 模型里的 `0x22/0x23` I2C 按键扩展芯片。它使用自己的 GPIO 矩阵：`F7–F12` 是输入行，`F2–F6` 是扫描列，30 个交叉点中有 21 个会产生真实 switch report。
+- QEMU 已加入 `mcu-pin-shorts` 属性来闭合一行动一行一列的开关。`F10-F2` 会产生报告偏移 `0x43`，与 Z8 已验证的 MENU 槽位一致。
+- 在扫描输出活动后按 `F10-F2` 或 `G1`，真实 MCU 都会发出新报告，但主控没有提交新图形命令，扫描输出也没有取得画面。CPU0–2 回到 `0x40189a94`，CPU3 在 `0x082013d4` 等待服务信号量。
+- 服务信号量只观察到启动时的一次写入，CPU3 轮询期间没有新的写入。提前授予会让未布置的服务代码跳到 0，因此模型仍保持未授予状态。
+- 用裸 Z8 C3.11 MAIN 做最新回归时，全部 47 行 `Z8_*` 日志与改动前一致，首个未知访问仍为 `0x41185c00` 读取 `0x14154040`。
 
-All results are offline emulator findings. Real lenses, autofocus, sensor behavior, power, temperature and firmware flashing have not been verified.
+完整证据、失败尝试和下一步见 [推进记录](docs/progress-20261215.md)。所有结论仅限离线模拟。此目录没有修改 Z5 II 固件，也没有进行真机测试。
 
-## Layout
+## 文件
 
-| Path | Purpose |
-|---|---|
-| `tools/z5ii_container.py` | RSA unwrap, AES-CTR decryption, directory parsing and CRC16 validation of an official Z5 II package |
-| `tools/run_z5ii_boot.py` | Start the decrypted EG component under the Z8 QEMU family and record the first unknown access |
-| `tools/wsl_probe_state.py` | Start QEMU in WSL, stop it before a timeout and capture CPU PCs, QOM state and selected memory regions |
-| `profiles/z5ii-eg-boot-progress.json` | Minimal stable EG boot-to-idle configuration |
-| `profiles/z5ii-eg-display-001.json` | Same, with the engine1548 scanout models enabled |
-| `profiles/z5ii-eg-mcu-001.json` | Current main-EG plus external-EX-MCU configuration |
-| `patches/0001-add-nikon-z5ii-lab.patch` | Incremental patch for the local Z8 QEMU `hw/arm/nikon-z8-lab.c` |
-| `docs/progress-20261215.md` | Detailed evidence, failed paths, hashes and next steps |
-| `docs/status-20261215.json` | Machine-readable summary of the current research state |
+- `tools/z5ii_container.py`：RSA 槽解封、AES-CTR 解密、目录解析、组件和整包 CRC 校验。
+- `tools/run_z5ii_boot.py`：可复现的 WSL/QEMU 启动试验脚本。
+- `tools/wsl_probe_state.py`：启动 Z5 II、暂停 QEMU 并采集 CPU、QOM 和内存状态。
+- `tools/wsl_probe_contacts.py`：探测已假设的 I2C 按键扩展芯片输入。Z5 II 当前路径不读取这两颗芯片。
+- `tools/wsl_probe_gpio_inputs.py`：逐脚改变 EX MCU 输入电平，找出哪些引脚会进入 switch report。
+- `tools/wsl_probe_matrix.py`：闭合单一行列开关，采集完整 6×5 按键映射或注入指定按键。
+- `tools/wsl_probe_action.py`：等待扫描输出活动，再注入一次矩阵键或原始引脚并观察后续图形与 CPU 状态。
+- `profiles/z5ii-eg-mcu-001.json`：当前主配置，包含真实 EX MCU、扫描输出、图形和 1782 控制模型。
+- `profiles/z5ii-eg-menu-trace.json`：在电流基线配置上打开只读服务信号量访问日志。
+- `patches/0001-add-nikon-z5ii-lab.patch`：相对于本地 Z8 QEMU 基线的 `lab.c`、STM32 头文件和 MCU 桥接头文件增量。
+- `reference/z8-qemu/`：Z5 II 修改后的源码副本、对应基线和补丁来源。
+- `docs/progress-20261215.md`：哈希、失败路径、按键矩阵和对寄存器模型的证据。
 
-## Prerequisites
+`work/`、`reference/gpl/`、原始固件、密钥、解密组件、QEMU 二进制、运行日志和虚拟介质都不提交到 GitHub。
 
-The research starts from supplied local inputs:
+## 复现
 
-1. Official `Z5_2_0120.bin` from the Nikon Download Center.
-2. The corresponding RSA-2048 private key in PEM format, supplied by the researcher.
-3. A Z8 QEMU build tree with the matching `hw/arm/nikon-z8-lab.c` baseline and the patch applied.
-
-Do not put firmware, keys or decrypted components in this repository. The `.gitignore` keeps common local artifacts out of Git, but it is not a substitute for checking what is staged.
-
-## Reproduction
-
-Create a local input directory under `z5ii-emulator/work/` (ignored by Git):
+固件解析需要用户本地的原厂整包和 RSA 密钥：
 
 ```powershell
-python .\tools\z5ii_container.py `
-  --firmware path\to\Z5_2_0120.bin `
-  --pem path\to\Z5II-Firmware-RSA-2048.pem `
-  --out .\work\z5ii-c120-decrypted
+python .\Z5II-emulator\tools\z5ii_container.py `
+  --firmware .\Z5_2_0120.bin `
+  --pem <path-to-Z5II-Firmware-RSA-2048.pem> `
+  --out .\Z5II-emulator\work\z5ii-c120-decrypted
 ```
 
-Apply the patch to the matching Z8 QEMU build tree, rebuild `qemu-system-aarch64`, then point `Z5II_QEMU` at that binary. The default path in the scripts is `/home/z8lab/z8-qemu/.build/build/qemu-system-aarch64`; override it with the environment variable or `--qemu`.
+在 Ubuntu 24.04 中运行当前 90 秒基线并采集状态：
 
-```bash
-export Z5II_QEMU=/path/to/qemu-system-aarch64
-python3 /path/to/z5ii-emulator/tools/wsl_probe_state.py \
-  --profile profiles/z5ii-eg-boot-progress.json \
-  --tag eg-boot \
-  --seconds 30
+```powershell
+wsl.exe -d Ubuntu-24.04 --exec python3 '/mnt/d/AI/codex工作文件夹/z8/Z5II-emulator/tools/wsl_probe_state.py' `
+  --profile profiles/z5ii-eg-mcu-001.json `
+  --tag z5ii-next `
+  --seconds 90
 ```
 
-For the current main-EG plus external-MCU profile:
+重新采集 6×5 矩阵：
 
-```bash
-python3 /path/to/z5ii-emulator/tools/wsl_probe_state.py \
-  --profile profiles/z5ii-eg-mcu-001.json \
-  --tag eg-mcu \
-  --seconds 20
+```powershell
+wsl.exe -d Ubuntu-24.04 --exec python3 '/mnt/d/AI/codex工作文件夹/z8/Z5II-emulator/tools/wsl_probe_matrix.py' `
+  --profile profiles/z5ii-eg-mcu-001.json `
+  --tag matrix-next `
+  --boot-seconds 50
 ```
 
-The `wsl_probe_state.py` script resolves relative `mcu-image=` profile entries against the `z5ii-emulator/` directory before passing them to QEMU. On Windows, `run_z5ii_boot.py` launches the WSL version of QEMU and accepts `--wsl-distro` and `--qemu`.
+在扫描输出活动后注入一次 MENU 并观察 20 秒：
 
-## Known limits
+```powershell
+wsl.exe -d Ubuntu-24.04 --exec python3 '/mnt/d/AI/codex工作文件夹/z8/Z5II-emulator/tools/wsl_probe_action.py' `
+  --profile profiles/z5ii-eg-mcu-001.json `
+  --tag menu-next `
+  --matrix-pair F10-F2 `
+  --press-seconds 2 `
+  --settle-seconds 20
+```
 
-- No menu, button injection or LiveView path is complete yet.
-- The current run stops at the second storage/vendor block around `0x17828000`.
-- The SDHCI interrupt number used by the Z5 II machine is an initial Z8-derived hypothesis.
-- The Linux kernel, DTB and initramfs inside `li2270_0120i0.bi` have not yet been booted in the machine.
-- Decryption, local file paths and QEMU state snapshots described in the research notes are workstation evidence. They are not included in this repository.
+## 边界
+
+这是研究用离线模拟环境。当前“通过”只表示对应硬件路径在明确标记的合成模型下没有触发未知访问，不能证明实机显示、菜单、镜头、对焦、图像质量、温度或功耗已经成立。下一步仍需追踪主控的 switch report 分发和界面初始化，之后才可能得到第一帧画面。

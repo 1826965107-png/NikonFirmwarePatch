@@ -1,23 +1,18 @@
 # Z5 II QEMU patch
 
-`0001-add-nikon-z5ii-lab.patch` adds the `nikon-z5ii-lab` machine type to a local Z8 QEMU build source and gates Z5 II-specific handling behind that machine type.
+`0001-add-nikon-z5ii-lab.patch` adds the `nikon-z5ii-lab` machine type and the offline display/input support used by the Z5 II C1.20 research profile.
 
-Baseline source: `hw/arm/nikon-z8-lab.c` from the local Z8 QEMU build tree with unified Z8 changes. Baseline SHA-256:
+The patch is relative to the local Z8 QEMU source baseline saved under `reference/z8-qemu/*.baseline`. It changes three files:
 
-```text
-f4c148bc821b4a057d82a6e68fe1bcdbf083a130824e95b280db8438d6e999f8
-```
+- `hw/arm/nikon-z8-lab.c`: the Z5 II machine, display/control register models and QOM properties.
+- `hw/arm/nikon-z8-stm32.h`: the optional `mcu-pin-shorts` closed-switch model for a row/column key matrix.
+- `hw/arm/nikon-z8-mcu.h`: bridge-level realization and the runtime `mcu-pin-shorts` property.
 
-The patch touches:
+The short model only reflects a configured output pin's level onto a connected input when the output is in output mode. It is inactive by default and does not alter Z8 branches.
 
-- a new `nikon-z5ii-lab` QEMU machine type;
-- Z5 II clock/syscon retention ranges confirmed from the EG disassembly;
-- a Z5 II bus-window control register at `0x14088080`;
-- the shared 1782/SDHCI control word masks used by the stock Z5 II firmware;
-- a `sysbus-sdhci` mapping at `0x17820000` for the Z5 II machine.
-
-It is not a standalone QEMU source tree. A different Z8 QEMU baseline may need context adjustment. A dry-run check is available with:
+This is not a standalone QEMU source tree. Apply it from the directory containing `hw/arm/`:
 
 ```sh
 patch -p1 --dry-run < 0001-add-nikon-z5ii-lab.patch
+patch -p1 < 0001-add-nikon-z5ii-lab.patch
 ```

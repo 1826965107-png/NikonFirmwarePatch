@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "name": "Diagnostic: Z5 II payload on Z8 full-lab to probe 0x17820000",
+  "classification": "experimental_offline_emulator_research",
+  "machine": "nikon-z8-full-lab",
+  "firmware": "work/z5ii-c120-decrypted/components/eg2270_0120i0.bi",
+  "firmware_bytes": 79915381,
+  "firmware_sha256": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
+  "qemu_sha256": "f646777fa486b9d506cf4e186d932b39a0e9d09ef90520e7daf3cd1d523f8ee2",
+  "properties": [
+    "bootstrap-fixtures=on",
+    "bus-window-fixture=on",
+    "serial-fixture=on",
+    "i2c-fixture=on",
+    "nand-fixture=on",
+    "task1500-control-model=on",
+    "task1500-ff-clear-model=on",
+    "graphics-image-model=on",
+    "adc-fixture=on",
+    "adc-input=256:512:768:1023",
+    "engine1548-config-model=on",
+    "engine1548-control-model=on",
+    "engine1548-scanout-model=on",
+    "mcu-image=/mnt/d/AI/codex工作文件夹/z8/Z5II-emulator/work/z5ii-c120-decrypted/components/ex2270_010000.bi",
+    "pcie-empty-fixture=on",
+    "pcie-link-diagnostic-mask=4",
+    "pcie-dbi-model=on"
+  ],
+  "latest_run": "work/state-z5ii-022",
+  "reached": [
+    "ARM64 boot stub and CPU release",
+    "clock and system-controller initialization",
+    "bus-window table walk",
+    "serial/I2C/NAND controller initialization",
+    "1782 control registers",
+    "task1500 channel initialization",
+    "graphics image packets accepted",
+    "USB/PHY and 1b-core initialization",
+    "ADC synthetic scan completion",
+    "CPU3 waits at 0x082013d4 without premature semaphore grant",
+    "CPU0-2 reach idle WFI loop 0x40189a94"
+  ],
+  "current_state": "booted_to_idle_with_scanout_enabled_but_inactive; awaiting MCU/input or panel event",
+  "physical_camera_verified": false,
+  "firmware_modified": false,
+  "scanout_state": {
+    "enabled": true,
+    "active": false,
+    "ticks": 0,
+    "frames": 0
+  },
+  "smp": "4,maxcpus=5"
+}

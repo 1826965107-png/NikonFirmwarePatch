@@ -6,7 +6,7 @@
   "firmware": "work/z5ii-c120-decrypted/components/eg2270_0120i0.bi",
   "firmware_bytes": 79915381,
   "firmware_sha256": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
-  "qemu_sha256": "0a3d86f293149b8afac1da5370eaee18defb63a3d676dcef988c9946f154ded",
+  "qemu_sha256": "5939467f1e160e7172103687ce6fbbebadae1a29c3d19fe98db3a2cb451a4864",
   "properties": [
     "bootstrap-fixtures=on",
     "bus-window-fixture=on",
@@ -21,12 +21,15 @@
     "engine1548-config-model=on",
     "engine1548-control-model=on",
     "engine1548-scanout-model=on",
-    "mcu-image=work/z5ii-c120-decrypted/components/ex2270_010000.bi",
+    "mcu-image=/mnt/d/AI/codex工作文件夹/z8/Z5II-emulator/work/z5ii-c120-decrypted/components/ex2270_010000.bi",
     "pcie-empty-fixture=on",
     "pcie-link-diagnostic-mask=4",
-    "pcie-dbi-model=on"
+    "pcie-dbi-model=on",
+    "engine150c-control-model=on",
+    "graphics-path-model=on",
+    "graphics-clear-model=on"
   ],
-  "latest_run": "work/state-z5ii-027",
+  "latest_run": "work/state-z5ii-036",
   "reached": [
     "ARM64 boot stub and CPU release",
     "clock and system-controller initialization",
@@ -38,15 +41,19 @@
     "USB/PHY and 1b-core initialization",
     "ADC synthetic scan completion",
     "CPU3 waits at 0x082013d4 without premature semaphore grant",
-    "CPU0-2 reach idle WFI loop 0x40189a94"
+    "CPU0-2 reach idle WFI loop 0x40189a94",
+    "scanout controller active with periodic VSync",
+    "EX MCU direct GPIO input scan identified: rows F7-F12, columns F2-F6",
+    "21 matrix intersections mapped to MCU switch-report offsets",
+    "F10-F2 emits MENU switch-report byte 0x43 after scanout becomes active"
   ],
-  "current_state": "main SoC and external EX MCU exchange frames; stopped on second storage/vendor register block 0x1782823c",
+  "current_state": "main SoC and genuine EX MCU run; scanout is active but its layer descriptor is still unset. The external MCU key matrix is modeled and MENU emits a valid report, but the main firmware has not generated a display frame yet.",
   "physical_camera_verified": false,
   "firmware_modified": false,
   "scanout_state": {
     "enabled": true,
-    "active": false,
-    "ticks": 0,
+    "active": true,
+    "ticks": 86,
     "frames": 0
   },
   "smp": "4,maxcpus=5",
@@ -70,7 +77,7 @@
     "bad_frames": 0,
     "scanout_active": false
   },
-  "current_stop": {
+  "last_unknown_stop": {
     "run": "work/state-z5ii-027",
     "pc": "0x40292768",
     "access": "read addr=0x1782823c size=4",

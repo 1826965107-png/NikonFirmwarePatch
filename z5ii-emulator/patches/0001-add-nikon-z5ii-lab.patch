@@ -1,5 +1,5 @@
---- a/qemu/nikon-z8-lab.c
-+++ b/qemu/nikon-z8-lab.c
+--- a/hw/arm/nikon-z8-lab.c
++++ b/hw/arm/nikon-z8-lab.c
 @@ -59,6 +59,7 @@
  #include "nikon-z8-toplcd.h"
  
@@ -8,7 +8,26 @@
  #define Z8_NAND_MAIN 2048u
  #define Z8_NAND_SPARE 64u
  #define Z8_NAND_PAGE (Z8_NAND_MAIN + Z8_NAND_SPARE)
-@@ -1204,6 +1205,7 @@
+@@ -275,7 +276,7 @@
+ 
+ struct NikonZ8State {
+     MachineState parent;
+-    char *mcu_image, *mcu_pins, *mcu_contacts, *mcu_adc_inputs;
++    char *mcu_image, *mcu_pins, *mcu_contacts, *mcu_pin_shorts, *mcu_adc_inputs;
+     char *mcu_main_supply_pin;
+     struct Z8McuBridge *native_mcu;
+     bool mcu_capture_sync_wires;
+@@ -359,6 +360,9 @@
+     uint32_t control_17a0010[4];
+     uint32_t usb_soc_config[4];
+     uint32_t zr_control1782_config[10];
++    uint32_t z5ii_sdhci2_vendor[4];
++    uint32_t z5ii_hdclk_sel;
++    uint32_t z5ii_ahb_config;
+     bool zr_sd_empty_fixture;
+     /* Optional runtime-toggled access log for the 0x17a00000 glue block
+      * (card-detect channel discrimination, 2026-11-05). Diagnostic only:
+@@ -1204,6 +1208,7 @@
      qemu_irq i2c_irq[4];
      uint32_t syscon[0x8100 / 4];
      uint64_t bus_config[256];
@@ -16,7 +35,7 @@
      uint64_t bus_windows[17][2][32][3];
      uint64_t bus_controls[17][2][2];
      bool control1380_model, control1380_input_valid;
-@@ -1572,9 +1574,10 @@
+@@ -1572,9 +1577,10 @@
      /* Z8 original clock selector table4164c1e8: four configuration words. */
      if (object_dynamic_cast(OBJECT(s), MACHINE_TYPE_NAME("nikon-z8-full-lab")) &&
          (addr==0xd152000 || addr==0xd152008 || addr==0xd152010 || addr==0xd152018)) return true;
@@ -30,7 +49,7 @@
       */
      if (((addr >= 0x0d150158 && addr <= 0x0d150160) ||
           (addr >= 0x0d150258 && addr <= 0x0d150260) ||
-@@ -1582,7 +1585,8 @@
+@@ -1582,7 +1588,8 @@
            * original table 4184c268 resolve to these four words. */
           addr == 0x0d152000 || addr == 0x0d152008 ||
           addr == 0x0d152010 || addr == 0x0d152018) &&
@@ -40,7 +59,7 @@
          return true;
      }
      if (addr == 0x0d150004 || addr == 0x0d150008 ||
-@@ -1693,6 +1697,15 @@
+@@ -1693,6 +1700,15 @@
  {
      return size == 8 && addr >= 0x14000000 && addr < 0x14200000 &&
             ((addr & 0x3fff) == 0x3f60 || (addr & 0x3fff) == 0x3f68);
@@ -56,7 +75,7 @@
  }
  
  /* 17 memory-window tables at original VA 43de6f84. +0/+8/+0x10 are
-@@ -4577,11 +4590,27 @@
+@@ -4577,11 +4593,36 @@
       * No media, commands, DMA, readiness or IRQ is supplied by retention.
       * The identity of this controller remains unconfirmed.
       */
@@ -73,6 +92,15 @@
 +     * unavailable to this new machine type. */
      bool z8=object_dynamic_cast(OBJECT(s), MACHINE_TYPE_NAME("nikon-z8-full-lab"));
 +    if (z5ii) switch (addr) {
++    case 0x17820100:
++        /* NIKON_SDHCI_AHB_CONFIG, low seven documented AHB bits. */
++        *mask = 0x0000007f;
++        return &s->z5ii_ahb_config;
++    case 0x17820204:
++        /* Z5 II C1.20 0x402931c4 preserves 0xfff0f0ff and rewrites the
++         * clock-select fields at bits 8..11 and 16..19. */
++        *mask = 0x000f0f00;
++        return &s->z5ii_hdclk_sel;
 +    /* Z5 II C1.20 0x402910e8..0x402912cc initializes the same SDHCI
 +     * vendor block values seen on Z8 full-lab. Masks below contain only
 +     * the bits this Z5 II function writes; no transfer or IRQ is claimed. */
@@ -85,7 +113,7 @@
      if(z8) switch(addr) {
      case 0x17820224:*mask=0x1120010;return &s->zr_control1782_config[5];
      case 0x17820250:*mask=0x3200;return &s->zr_control1782_config[6];
-@@ -4590,7 +4619,7 @@
+@@ -4590,7 +4631,7 @@
      case 0x17820124:*mask=0x200;return &s->zr_control1782_config[9];
      }
      switch (addr) {
@@ -94,18 +122,78 @@
      case 0x17820210: *mask = 0x30303; return &s->zr_control1782_config[1];
      case 0x17820230: *mask = 0xf; return &s->zr_control1782_config[2];
      /* 40290eb0..40290ed4 through 402be108/13c and table a02808508,
-@@ -20796,6 +20825,10 @@
+@@ -4599,6 +4640,25 @@
+     /* ZR 40291728..40291738 selector2 sets 1 before the separate
+      * controller/GPIO setup. A retained external gate only; no transfer. */
+     case 0x17a00008: *mask = 1; return &s->zr_control1782_config[4];
++    default: return NULL;
++    }
++}
++
++/* Z5 II C1.20 second SDHCI vendor window at 0x17828200. The stock board
++ * initialization writes only bits covered by these masks. 0x17828244 bit3
++ * selects the card-present branch; the explicit empty-slot fixture returns
++ * zero and does not claim any card media. */
++static uint32_t *z5ii_sdhci2_word(NikonZ8State *s, hwaddr addr,
++                                  unsigned size, uint32_t *mask)
++{
++    if (!object_dynamic_cast(OBJECT(s), TYPE_NIKON_Z5II_LAB) ||
++        !s->bootstrap_fixtures || size != 4) {
++        return NULL;
++    }
++    switch (addr) {
++    case 0x17828228: *mask = 0x0000ff00; return &s->z5ii_sdhci2_vendor[0];
++    case 0x1782822c: *mask = 0x00000007; return &s->z5ii_sdhci2_vendor[1];
++    case 0x1782823c: *mask = 0x11070000; return &s->z5ii_sdhci2_vendor[2];
+     default: return NULL;
+     }
+ }
+@@ -20391,6 +20451,18 @@
+         }
+         return *zr_control;
+     }
++    uint32_t sdhci2_mask;
++    uint32_t *sdhci2 = z5ii_sdhci2_word(s, addr, size, &sdhci2_mask);
++    if (sdhci2) {
++        fprintf(stderr, "Z5II_SDHCI2_VENDOR read addr=%" HWADDR_PRIx
++                " value=%x\n", addr, *sdhci2);
++        return *sdhci2;
++    }
++    if (object_dynamic_cast(OBJECT(s), TYPE_NIKON_Z5II_LAB) &&
++        s->bootstrap_fixtures && addr == 0x17828244 && size == 4) {
++        fprintf(stderr, "Z5II_SDHCI2_VENDOR read addr=0x17828244 value=0 (empty-slot fixture)\n");
++        return 0;
++    }
+     uint32_t *usb = usb_soc_word(s, addr, size, &usb_mask);
+     if (usb) {
+         return *usb;
+@@ -20795,6 +20867,10 @@
+     uint32_t *pcie_qos = pcie_qos_word(s, addr, size);
      if (pcie_qos) {
          return *pcie_qos;
-     }
++    }
 +    if (s->bootstrap_fixtures && z5ii_bus_retention(s, addr, size)) {
 +        fprintf(stderr, "Z5II_BUS_CTRL read value=0x%" PRIx64 "\n", s->z5ii_bus_control);
 +        return s->z5ii_bus_control;
-+    }
+     }
      if (s->bootstrap_fixtures && bus_retention(addr, size)) {
          return s->bus_config[((addr - 0x14000000) >> 14) * 2 + ((addr & 8) >> 3)];
+@@ -21081,6 +21157,14 @@
+         *zr_control = (addr == 0x17a0000c && s->zr_sd_empty_fixture) ? value & ~1u : value;
+         fprintf(stderr, "ZR_1782_CONFIG addr=%" HWADDR_PRIx " value=%x; no transfer/IRQ\n",
+                 addr, (uint32_t)value);
++        return;
++    }
++    uint32_t sdhci2_mask;
++    uint32_t *sdhci2 = z5ii_sdhci2_word(s, addr, size, &sdhci2_mask);
++    if (sdhci2 && !(value & ~sdhci2_mask)) {
++        *sdhci2 = value;
++        fprintf(stderr, "Z5II_SDHCI2_VENDOR write addr=%" HWADDR_PRIx
++                " value=%x; retention only\n", addr, (uint32_t)value);
+         return;
      }
-@@ -22183,6 +22216,11 @@
+     uint32_t *usb = usb_soc_word(s, addr, size, &usb_mask);
+@@ -22183,6 +22267,11 @@
          *pcie_qos = value;
          return;
      }
@@ -117,7 +205,7 @@
      if (s->bootstrap_fixtures && bus_retention(addr, size)) {
          s->bus_config[((addr - 0x14000000) >> 14) * 2 + ((addr & 8) >> 3)] = value;
          return;
-@@ -23183,7 +23221,11 @@
+@@ -23183,12 +23272,26 @@
      }
      sysbus_mmio_map(gicbus, 0, 0x0d000000);
      sysbus_mmio_map(gicbus, 1, 0x0d080000);
@@ -130,7 +218,30 @@
          DeviceState *sd=qdev_new(TYPE_SYSBUS_SDHCI);
          qdev_prop_set_uint8(sd,"sd-spec-version",3);
          sysbus_realize_and_unref(SYS_BUS_DEVICE(sd),&error_fatal);
-@@ -24741,11 +24783,24 @@
+         sysbus_mmio_map_overlap(SYS_BUS_DEVICE(sd),0,0x17820000,1);
+         sysbus_connect_irq(SYS_BUS_DEVICE(sd),0,qdev_get_gpio_in(gic,132-32));
++        if (object_dynamic_cast(OBJECT(s), TYPE_NIKON_Z5II_LAB)) {
++            /* Z5 II initializes a second standard SDHCI register bank at
++             * 0x17828000, with the observed +0x200 vendor window.
++             * IRQ 133 is a Z8-derived hypothesis; no media is attached. */
++            DeviceState *sd2=qdev_new(TYPE_SYSBUS_SDHCI);
++            qdev_prop_set_uint8(sd2,"sd-spec-version",3);
++            sysbus_realize_and_unref(SYS_BUS_DEVICE(sd2),&error_fatal);
++            sysbus_mmio_map_overlap(SYS_BUS_DEVICE(sd2),0,0x17828000,1);
++            sysbus_connect_irq(SYS_BUS_DEVICE(sd2),0,qdev_get_gpio_in(gic,133-32));
++        }
+     }
+     /* Native driver registers INTID 0xe0 at 40c2f8ec; enable path
+      * 4016b560 uses the ID directly. QEMU GPIO SPI index excludes 0..31.
+@@ -24204,6 +24307,7 @@
+     object_class_property_add_str(oc,"mcu-adc-inputs",get_z8_mcu_adc_inputs,set_z8_mcu_adc_inputs);
+     object_class_property_add_str(oc,"native-mcu-adc-state",get_z8_mcu_adc_state,NULL);
+     object_class_property_add_str(oc,"mcu-contacts",get_z8_mcu_contacts,set_z8_mcu_contacts);
++    object_class_property_add_str(oc,"mcu-pin-shorts",get_z8_mcu_pin_shorts,set_z8_mcu_pin_shorts);
+     object_class_property_add_str(oc,"native-mcu-switch-state",get_z8_mcu_switches,NULL);
+     object_class_property_add_str(oc,"native-mcu-wire-state",get_z8_mcu_wire,NULL);
+     object_class_property_add_str(oc,"mcu-toplcd-bits",get_z8_mcu_toplcd,NULL);
+@@ -24741,11 +24845,24 @@
  static const TypeInfo nikon_z8_full_type = { .name=MACHINE_TYPE_NAME("nikon-z8-full-lab"), .parent=TYPE_NIKON_Z8_LAB };
  static const TypeInfo nikon_z8_bringup_type = { .name=MACHINE_TYPE_NAME("nikon-z8-bringup"), .parent=MACHINE_TYPE_NAME("nikon-z8-full-lab") };
  
@@ -155,3 +266,146 @@
  }
  type_init(nikon_z8_register_types)
  
+--- a/hw/arm/nikon-z8-stm32.h
++++ b/hw/arm/nikon-z8-stm32.h
+@@ -109,6 +109,12 @@
+ 
+ } Z8Stm32Gpio;
+ 
++#define Z8_STM32_PIN_SHORTS_MAX 32
++
++typedef struct Z8Stm32PinShort {
++    uint8_t first_port, first_pin, second_port, second_pin;
++} Z8Stm32PinShort;
++
+ /* One SPI instance. See the SPI block far below for what is and is not
+  * modelled; this struct is up here only because Z8Stm32 embeds them. */
+ typedef struct Z8Stm32Spi {
+@@ -183,6 +189,8 @@
+     OrIRQState tim_or[2];               /* vectors 25 and 44 are shared */
+     STM32F2XXUsartState usart[6];       /* USART1-3, UART4-5, USART6 */
+     STM32F4xxExtiState exti;            /* GPIO 0..15 and internal 16..22 */
++    Z8Stm32PinShort pin_shorts[Z8_STM32_PIN_SHORTS_MAX];
++    unsigned pin_short_count;
+     struct {                            /* z8_stm32_shutter_tick */
+         QEMUTimer *timer;
+         uint8_t pos;                    /* 0..3, the table at 0x8058670 */
+@@ -710,6 +718,31 @@
+ /* GPIO A..K (RM0386 section 8).                                       */
+ /* ------------------------------------------------------------------ */
+ 
++static bool z8_stm32_short_level(Z8Stm32 *m, unsigned port, unsigned pin,
++                                  bool *level)
++{
++    for (unsigned i = 0; i < m->pin_short_count; i++) {
++        Z8Stm32PinShort *s = &m->pin_shorts[i];
++        unsigned other_port, other_pin;
++
++        if (port == s->first_port && pin == s->first_pin) {
++            other_port = s->second_port;
++            other_pin = s->second_pin;
++        } else if (port == s->second_port && pin == s->second_pin) {
++            other_port = s->first_port;
++            other_pin = s->first_pin;
++        } else {
++            continue;
++        }
++        Z8Stm32Gpio *other = &m->gpio[other_port];
++        if (((other->moder >> (2 * other_pin)) & 3) == 1) {
++            *level = !!(other->odr & (1u << other_pin));
++            return true;
++        }
++    }
++    return false;
++}
++
+ static uint16_t z8_stm32_gpio_idr(Z8Stm32Gpio *g)
+ {
+     uint16_t v = 0;
+@@ -721,6 +754,8 @@
+ 
+         if (mode == 1) {
+             level = g->odr & (1u << pin);           /* output: reads back */
++        } else if (z8_stm32_short_level(g->mcu, g->port, pin, &level)) {
++            /* A closed switch connects the input to the scanned output. */
+         } else if (g->driven & (1u << pin)) {
+             level = g->level & (1u << pin);
+         } else {
+@@ -766,6 +801,46 @@
+         return true;
+     }
+     return false;
++}
++
++/* "F10-F2,F12-F3": connect input and output pins. When the output pin is
++ * configured as a push-pull output, the input reads that pin's ODR level. */
++static bool z8_stm32_pin_shorts(Z8Stm32 *m, const char *spec, Error **errp)
++{
++    g_auto(GStrv) items = g_strsplit_set(spec ? spec : "", ",", -1);
++    Z8Stm32PinShort parsed[Z8_STM32_PIN_SHORTS_MAX];
++    unsigned count = 0;
++
++    for (char **it = items; *it; it++) {
++        unsigned first_pin, second_pin;
++        char first_port, second_port, tail;
++
++        if (!**it) {
++            continue;
++        }
++        if (count == ARRAY_SIZE(parsed) ||
++            sscanf(*it, "%c%u-%c%u%c", &first_port, &first_pin, &second_port,
++                   &second_pin, &tail) != 4) {
++            error_setg(errp, "pin shorts: '%s' is not <port><pin>-<port><pin> (maximum %u)",
++                       *it, Z8_STM32_PIN_SHORTS_MAX);
++            return false;
++        }
++        first_port = g_ascii_toupper(first_port);
++        second_port = g_ascii_toupper(second_port);
++        if (first_port < 'A' || first_port > 'K' || second_port < 'A' ||
++            second_port > 'K' || first_pin > 15 || second_pin > 15 ||
++            (first_port == second_port && first_pin == second_pin)) {
++            error_setg(errp, "pin shorts: invalid endpoints in '%s'", *it);
++            return false;
++        }
++        parsed[count++] = (Z8Stm32PinShort) {
++            .first_port = first_port - 'A', .first_pin = first_pin,
++            .second_port = second_port - 'A', .second_pin = second_pin,
++        };
++    }
++    memcpy(m->pin_shorts, parsed, count * sizeof(*parsed));
++    m->pin_short_count = count;
++    return true;
+ }
+ 
+ /* "G7=1,C5=0": drive those inputs. */
+--- a/hw/arm/nikon-z8-mcu.h
++++ b/hw/arm/nikon-z8-mcu.h
+@@ -241,6 +241,7 @@
+     z8_stm32_gpio_drive(&m->chip.gpio[3],13,true); /* explicit virtual battery idle */
+     if (s->mcu_capture_sync_wires) { z8_stm32_gpio_drive(&m->chip.gpio[5],4,!!(s->syscon[0x100c/4]&0x1000)); }
+     z8_stm32_pins(&m->chip,s->mcu_pins,&error_fatal);
++    z8_stm32_pin_shorts(&m->chip,s->mcu_pin_shorts,&error_fatal);
+     z8_mcu_apply_contacts(m,s->mcu_contacts,&error_fatal);
+ }
+ static char *get_z8_main_supply(Object *obj,Error **errp)
+@@ -372,6 +373,20 @@
+     if (s->native_mcu && !z8_mcu_apply_contacts(s->native_mcu,value,errp)) { return; }
+     g_free(s->mcu_contacts);s->mcu_contacts=g_strdup(value);
+ }
++static char *get_z8_mcu_pin_shorts(Object *obj, Error **errp)
++{
++    return g_strdup(NIKON_Z8_LAB(obj)->mcu_pin_shorts);
++}
++static void set_z8_mcu_pin_shorts(Object *obj, const char *value, Error **errp)
++{
++    NikonZ8State *s = NIKON_Z8_LAB(obj);
++    if (s->native_mcu && !z8_stm32_pin_shorts(&s->native_mcu->chip, value, errp)) {
++        return;
++    }
++    g_free(s->mcu_pin_shorts);
++    s->mcu_pin_shorts = g_strdup(value);
++}
++
+ static char *get_z8_mcu_switches(Object *obj,Error **errp)
+ {
+     Z8McuBridge *m=NIKON_Z8_LAB(obj)->native_mcu;

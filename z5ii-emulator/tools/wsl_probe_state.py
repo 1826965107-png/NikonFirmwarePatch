@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import shutil
 import socket
@@ -14,7 +13,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-QEMU = os.environ.get('Z5II_QEMU', '/home/z8lab/z8-qemu/.build/build/qemu-system-aarch64')
+QEMU = '/home/z8lab/z8-qemu/.build/build/qemu-system-aarch64'
 QOM_PROPERTIES = [
     'graphics-state', 'serial-state', 'adc-state', 'task1500-control-state',
     'engine1548-scanout-state', 'raw-pipeline-state', 'runtime-clock-state',
@@ -57,25 +56,19 @@ class QMP:
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--profile', default='profiles/z5ii-eg-boot-progress.json')
-    p.add_argument('--qemu', default=QEMU, help='WSL path to the patched qemu-system-aarch64 binary')
     p.add_argument('--tag', required=True)
     p.add_argument('--seconds', type=int, default=15)
     args = p.parse_args()
 
     profile = json.loads((ROOT / args.profile).read_text(encoding='utf-8'))
     firmware = (ROOT / profile['firmware']).resolve()
-    properties = []
-    for item in profile['properties']:
-        if item.startswith('mcu-image=') and not item.split('=', 1)[1].startswith('/'):
-            item = 'mcu-image=' + str((ROOT / item.split('=', 1)[1]).resolve())
-        properties.append(item)
-    machine = ','.join([profile['machine'], *properties])
+    machine = ','.join([profile['machine'], *profile['properties']])
     out = ROOT / 'work' / ('state-' + args.tag)
     out.mkdir(parents=True, exist_ok=False)
     runtime = Path(tempfile.mkdtemp(prefix='z5ii-state-'))
     qmp_path = runtime / 'qmp.sock'
     command = [
-        args.qemu, '-M', machine, '-kernel', str(firmware),
+        QEMU, '-M', machine, '-kernel', str(firmware),
         '-accel', 'tcg,thread=single', '-icount', 'shift=0,sleep=on',
         '-smp', profile.get('smp', '4'), '-m', '1024M', '-display', 'none', '-serial', 'none',
         '-monitor', 'none', '-no-reboot',
