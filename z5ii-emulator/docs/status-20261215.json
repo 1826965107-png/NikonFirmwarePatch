@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "date": "2026-12-15",
+  "scope": "offline_emulator_research",
+  "firmware": {
+    "name": "Nikon Z5 II C1.20",
+    "package": "Z5_2_0120.bin",
+    "package_sha256": "96fa8c2d735864c4c612dee498818f2e3b6911458b13ad55befcfe9ffdf35af9",
+    "included_in_repo": false,
+    "container": {
+      "component_count": 5,
+      "all_component_crc16_ok": true,
+      "package_crc16_ok": true
+    },
+    "components": {
+      "ex2270_010000.bi": {"bytes": 524288, "sha256": "171f180a5eec1be3176b63d78c4d05dee2f3f0d82d2ddc7d60e78e75c05c02be"},
+      "eg2270_0120i0.bi": {"bytes": 79915381, "sha256": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c"},
+      "li2270_0120i0.bi": {"bytes": 27379712, "sha256": "59be11e23d53025c3fb1e5c6471b09911894effa061313aaa06627ed89f350ae"}
+    }
+  },
+  "qemu": {
+    "machine": "nikon-z5ii-lab",
+    "base_z8_binary_sha256": "f630344a60ae7a389a0a48654fb8ff94e7581e2108a8439fc0caafd81c1a4347",
+    "patched_binary_sha256": "0a3d86f293149b8afac1da5370eaee18defb63a3d676dcef988c9946f154ded",
+    "patch": "patches/0001-add-nikon-z5ii-lab.patch",
+    "z8_regression_log_difference_count": 0
+  },
+  "verified": {
+    "eg_idle": {"seconds": 30, "unknown_access_count": 0, "model_reject_count": 0, "graphics_packets": 1915, "graphics_descriptors": 84, "graphics_fault": false},
+    "external_mcu": {"seconds": 20, "unknown_access_count": 0, "model_reject_count": 0, "main_to_mcu_frames": 23, "mcu_to_main_frames": 1261, "bad_frames": 0},
+    "scanout": {"enabled": true, "active": false, "ticks": 0, "frames": 0},
+    "cpu_idle_pcs": {"0": "0x40189a94", "1": "0x40189a94", "2": "0x40189a94", "3": "0x082013d4"}
+  },
+  "current_stop": {
+    "run": "state-z5ii-027",
+    "seconds": 60,
+    "pc": "0x40292768",
+    "operation": "read",
+    "address": "0x1782823c",
+    "note": "second storage/vendor register block around 0x17828000 is not modeled"
+  },
+  "limits": [
+    "No menu or button input path",
+    "No LiveView",
+    "No Linux-side boot from LI",
+    "No physical camera verification",
+    "Firmware package includes no modified runtime image"
+  ]
+}

@@ -1,0 +1,157 @@
+--- a/qemu/nikon-z8-lab.c
++++ b/qemu/nikon-z8-lab.c
+@@ -59,6 +59,7 @@
+ #include "nikon-z8-toplcd.h"
+ 
+ #define TYPE_NIKON_Z8_LAB MACHINE_TYPE_NAME("nikon-z8-lab")
++#define TYPE_NIKON_Z5II_LAB MACHINE_TYPE_NAME("nikon-z5ii-lab")
+ #define Z8_NAND_MAIN 2048u
+ #define Z8_NAND_SPARE 64u
+ #define Z8_NAND_PAGE (Z8_NAND_MAIN + Z8_NAND_SPARE)
+@@ -1204,6 +1205,7 @@
+     qemu_irq i2c_irq[4];
+     uint32_t syscon[0x8100 / 4];
+     uint64_t bus_config[256];
++    uint64_t z5ii_bus_control;
+     uint64_t bus_windows[17][2][32][3];
+     uint64_t bus_controls[17][2][2];
+     bool control1380_model, control1380_input_valid;
+@@ -1572,9 +1574,10 @@
+     /* Z8 original clock selector table4164c1e8: four configuration words. */
+     if (object_dynamic_cast(OBJECT(s), MACHINE_TYPE_NAME("nikon-z8-full-lab")) &&
+         (addr==0xd152000 || addr==0xd152008 || addr==0xd152010 || addr==0xd152018)) return true;
+-    /* ZR original 41382348..413823c4 accesses these six configuration words.
+-     * Retention under the existing explicit bootstrap fixture only. Keep
+-     * them unknown on the Z8 machine; no clock or completion is inferred.
++    /* ZR and Z5 II boot paths access these clock configuration words.
++     * Z5 II C1.20 function 0x41156a14 reads/writes the same
++     * 0x0d150158..0x0d150160 and 0x0d150258..0x0d150260 ranges. Retention
++     * only; no clock or completion is inferred.
+      */
+     if (((addr >= 0x0d150158 && addr <= 0x0d150160) ||
+          (addr >= 0x0d150258 && addr <= 0x0d150260) ||
+@@ -1582,7 +1585,8 @@
+           * original table 4184c268 resolve to these four words. */
+          addr == 0x0d152000 || addr == 0x0d152008 ||
+          addr == 0x0d152010 || addr == 0x0d152018) &&
+-        object_dynamic_cast(OBJECT(s), MACHINE_TYPE_NAME("nikon-zr-lab"))) {
++        (object_dynamic_cast(OBJECT(s), MACHINE_TYPE_NAME("nikon-zr-lab")) ||
++         object_dynamic_cast(OBJECT(s), TYPE_NIKON_Z5II_LAB))) {
+         return true;
+     }
+     if (addr == 0x0d150004 || addr == 0x0d150008 ||
+@@ -1693,6 +1697,15 @@
+ {
+     return size == 8 && addr >= 0x14000000 && addr < 0x14200000 &&
+            ((addr & 0x3fff) == 0x3f60 || (addr & 0x3fff) == 0x3f68);
++}
++
++/* Z5 II C1.20 function 0x411568e0 reads and sets bit 4 of this window
++ * control word after its 17-group table walk. Retention only; no remap or
++ * DMA effect is inferred. */
++static bool z5ii_bus_retention(NikonZ8State *s, hwaddr addr, unsigned size)
++{
++    return size == 8 && addr == 0x14088080 &&
++           object_dynamic_cast(OBJECT(s), TYPE_NIKON_Z5II_LAB);
+ }
+ 
+ /* 17 memory-window tables at original VA 43de6f84. +0/+8/+0x10 are
+@@ -4577,11 +4590,27 @@
+      * No media, commands, DMA, readiness or IRQ is supplied by retention.
+      * The identity of this controller remains unconfirmed.
+      */
++    bool z5ii = object_dynamic_cast(OBJECT(s), TYPE_NIKON_Z5II_LAB);
+     if (!s->bootstrap_fixtures || size != 4 ||
+-        !(object_dynamic_cast(OBJECT(s), MACHINE_TYPE_NAME("nikon-zr-lab")) || object_dynamic_cast(OBJECT(s), MACHINE_TYPE_NAME("nikon-z8-full-lab")))) {
++        !(object_dynamic_cast(OBJECT(s), MACHINE_TYPE_NAME("nikon-zr-lab")) ||
++          object_dynamic_cast(OBJECT(s), MACHINE_TYPE_NAME("nikon-z8-full-lab")) ||
++          z5ii)) {
+         return NULL;
+     }
++    /* Z5 II C1.20 0x40290ce0..0x40290d08 uses the same +200/+210/+230
++     * control words and masks as the ZR path. Z8-only extra cases stay
++     * unavailable to this new machine type. */
+     bool z8=object_dynamic_cast(OBJECT(s), MACHINE_TYPE_NAME("nikon-z8-full-lab"));
++    if (z5ii) switch (addr) {
++    /* Z5 II C1.20 0x402910e8..0x402912cc initializes the same SDHCI
++     * vendor block values seen on Z8 full-lab. Masks below contain only
++     * the bits this Z5 II function writes; no transfer or IRQ is claimed. */
++    case 0x17820224: *mask = 0x1120010; return &s->zr_control1782_config[5];
++    case 0x17820250: *mask = 0x3200; return &s->zr_control1782_config[6];
++    case 0x178201e0: *mask = 0x10000; return &s->zr_control1782_config[7];
++    case 0x178201e4: *mask = 0xf0101; return &s->zr_control1782_config[8];
++    case 0x17820124: *mask = 0x200; return &s->zr_control1782_config[9];
++    }
+     if(z8) switch(addr) {
+     case 0x17820224:*mask=0x1120010;return &s->zr_control1782_config[5];
+     case 0x17820250:*mask=0x3200;return &s->zr_control1782_config[6];
+@@ -4590,7 +4619,7 @@
+     case 0x17820124:*mask=0x200;return &s->zr_control1782_config[9];
+     }
+     switch (addr) {
+-    case 0x17820200: *mask = z8 ? 0x10001 : 1; return &s->zr_control1782_config[0];
++    case 0x17820200: *mask = (z8 || z5ii) ? 0x10001 : 1; return &s->zr_control1782_config[0];
+     case 0x17820210: *mask = 0x30303; return &s->zr_control1782_config[1];
+     case 0x17820230: *mask = 0xf; return &s->zr_control1782_config[2];
+     /* 40290eb0..40290ed4 through 402be108/13c and table a02808508,
+@@ -20796,6 +20825,10 @@
+     if (pcie_qos) {
+         return *pcie_qos;
+     }
++    if (s->bootstrap_fixtures && z5ii_bus_retention(s, addr, size)) {
++        fprintf(stderr, "Z5II_BUS_CTRL read value=0x%" PRIx64 "\n", s->z5ii_bus_control);
++        return s->z5ii_bus_control;
++    }
+     if (s->bootstrap_fixtures && bus_retention(addr, size)) {
+         return s->bus_config[((addr - 0x14000000) >> 14) * 2 + ((addr & 8) >> 3)];
+     }
+@@ -22183,6 +22216,11 @@
+         *pcie_qos = value;
+         return;
+     }
++    if (s->bootstrap_fixtures && z5ii_bus_retention(s, addr, size)) {
++        fprintf(stderr, "Z5II_BUS_CTRL write value=0x%" PRIx64 "\n", value);
++        s->z5ii_bus_control = value;
++        return;
++    }
+     if (s->bootstrap_fixtures && bus_retention(addr, size)) {
+         s->bus_config[((addr - 0x14000000) >> 14) * 2 + ((addr & 8) >> 3)] = value;
+         return;
+@@ -23183,7 +23221,11 @@
+     }
+     sysbus_mmio_map(gicbus, 0, 0x0d000000);
+     sysbus_mmio_map(gicbus, 1, 0x0d080000);
+-    if (object_dynamic_cast(OBJECT(s), MACHINE_TYPE_NAME("nikon-z8-full-lab"))) {
++    if (object_dynamic_cast(OBJECT(s), MACHINE_TYPE_NAME("nikon-z8-full-lab")) ||
++        object_dynamic_cast(OBJECT(s), TYPE_NIKON_Z5II_LAB)) {
++        /* Z5 II C1.20 initializes an SDHCI register bank at 0x17820000.
++         * IRQ 132 is an initial Z8-derived lab hypothesis pending Z5 II
++         * wiring evidence; the standard registers are modeled, not cards. */
+         DeviceState *sd=qdev_new(TYPE_SYSBUS_SDHCI);
+         qdev_prop_set_uint8(sd,"sd-spec-version",3);
+         sysbus_realize_and_unref(SYS_BUS_DEVICE(sd),&error_fatal);
+@@ -24741,11 +24783,24 @@
+ static const TypeInfo nikon_z8_full_type = { .name=MACHINE_TYPE_NAME("nikon-z8-full-lab"), .parent=TYPE_NIKON_Z8_LAB };
+ static const TypeInfo nikon_z8_bringup_type = { .name=MACHINE_TYPE_NAME("nikon-z8-bringup"), .parent=MACHINE_TYPE_NAME("nikon-z8-full-lab") };
+ 
++static void nikon_z5ii_class_init(ObjectClass *oc, const void *data)
++{
++    MachineClass *mc = MACHINE_CLASS(oc);
++    mc->desc = "Nikon Z5 II C1.20 experimental bring-up (not complete camera)";
++}
++
++static const TypeInfo nikon_z5ii_type = {
++    .name = TYPE_NIKON_Z5II_LAB,
++    .parent = TYPE_NIKON_Z8_LAB,
++    .class_init = nikon_z5ii_class_init,
++};
++
+ static void nikon_z8_register_types(void)
+ {
+     type_register_static(&nikon_z8_type);
+     type_register_static(&nikon_z8_full_type);
+     type_register_static(&nikon_z8_bringup_type);
++    type_register_static(&nikon_z5ii_type);
+ }
+ type_init(nikon_z8_register_types)
+ 

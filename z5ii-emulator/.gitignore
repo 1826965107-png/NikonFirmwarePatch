@@ -1,0 +1,21 @@
+# Local research data. Never commit firmware, keys, decrypted components,
+# captured files, virtual-card images, generated QEMU builds or run output.
+work/
+*.bin
+*.bi
+*.BIN
+*.BI
+*.pem
+*.der
+*.key
+*.raw
+*.nef
+*.NEF
+*.img
+*.MOV
+*.mov
+*.MP4
+*.mp4
+*.sock
+__pycache__/
+*.pyc
