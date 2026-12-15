@@ -27,7 +27,8 @@
 - `tools/wsl_probe_matrix.py`：闭合单一行列开关，采集完整 6×5 按键映射或注入指定按键。
 - `tools/wsl_probe_action.py`：等待扫描输出活动，可再等待指定数量的 VSync 周期，然后注入一次矩阵键或原始引脚并观察后续图形与 CPU 状态。
 - `profiles/z5ii-eg-mcu-001.json`：当前主配置，包含真实 EX MCU、扫描输出、图形和 1782 控制模型。
-- `profiles/z5ii-eg-menu-trace.json`：在电流基线配置上打开只读服务信号量访问日志。
+- `profiles/z5ii-eg-menu-trace.json`：在当前基线配置上打开只读服务信号量访问日志。
+- `profiles/z5ii-eg-boot-g1.json`：从开机起保持 `G1` 为低电平，用于检查启动半按类输入是否影响界面初始化。
 - `patches/0001-add-nikon-z5ii-lab.patch`：相对于本地 Z8 QEMU 基线的 `lab.c`、STM32 头文件和 MCU 桥接头文件增量。
 - `reference/z8-qemu/`：Z5 II 修改后的源码副本、对应基线和补丁来源。
 - `docs/progress-20261215.md`：哈希、失败路径、按键矩阵和对寄存器模型的证据。

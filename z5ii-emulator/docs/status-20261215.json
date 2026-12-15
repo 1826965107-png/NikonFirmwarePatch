@@ -102,6 +102,21 @@
       "graphics_packets_before": 2465,
       "graphics_packets_after": 2465,
       "note": "Waiting about four additional virtual seconds did not populate the display layer."
+    },
+    "g1_held_from_boot": {
+      "run": "state-boot-g1-001",
+      "seconds": 90,
+      "unknown_access_count": 0,
+      "scanout_ticks": 76,
+      "scanout_frames": 0,
+      "graphics_packets": 2465,
+      "cpu_pcs": {
+        "0": "0x40c94200",
+        "1": "0x40189a94",
+        "2": "0x40189a94",
+        "3": "0x082013d4"
+      },
+      "note": "Holding G1 low from machine creation did not populate the display layer."
     }
   },
   "current_blocker": "The genuine EX MCU emits a valid MENU report, but the main firmware does not submit a new graphics command or populate the scanout layer descriptor. CPU3 remains parked on the service-semaphore acquire load.",
