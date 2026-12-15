@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import re
 import shutil
 import subprocess
 import tempfile
@@ -37,6 +38,45 @@ def cpu_pcs(qmp):
 def graphics_summary(qmp):
     state = json.loads(qmp.get('graphics-state'))
     return {k: state.get(k) for k in ('packets', 'words', 'queued', 'pending', 'fault', 'irq_mask')}
+
+
+Z5_KEY_STATE = 0x0A033636AC
+Z5_KEY_STATE_BYTES = 0x34
+Z5_KEY_FLAGS = (0x0A033636A8, 0x0A033636E0, 0x0A033636E4)
+Z5_KEY_SNAPSHOT_BASE = 0x0A03363500
+
+
+def key_consumer_memory(qmp):
+    qmp.command('stop')
+    try:
+        translated = qmp.command('human-monitor-command', {
+            'command-line': f'gva2gpa 0x{Z5_KEY_SNAPSHOT_BASE:x}', 'cpu-index': 0,
+        })['return']
+        match = re.search(r'gpa: 0x([0-9a-fA-F]+)', translated)
+        if not match:
+            raise RuntimeError(f'cannot translate key-state address: {translated!r}')
+        physical = int(match.group(1), 16)
+        memory = qmp.command('human-monitor-command', {
+            'command-line': f'xp /176wx 0x{physical:x}', 'cpu-index': 0,
+        })['return']
+        callback_flag = qmp.command('human-monitor-command', {
+            'command-line': 'xp /1wx 0xa0338545c', 'cpu-index': 0,
+        })['return']
+        object_pointer_text = qmp.command('human-monitor-command', {
+            'command-line': 'xp /1gx 0xa03363508', 'cpu-index': 0,
+        })['return']
+        pointer_match = re.search(r'0x([0-9a-fA-F]+)', object_pointer_text.split(':', 1)[-1])
+        if not pointer_match:
+            raise RuntimeError(f'cannot read key callback object pointer: {object_pointer_text!r}')
+        object_address = int(pointer_match.group(1), 16)
+        object_memory = qmp.command('human-monitor-command', {
+            'command-line': f'xp /600wx 0x{object_address:x}', 'cpu-index': 0,
+        })['return']
+        return {'virtual': f'0x{Z5_KEY_SNAPSHOT_BASE:x}', 'physical': f'0x{physical:x}',
+                'words': memory, 'callback_flag': callback_flag,
+                'object_physical': f'0x{object_address:x}', 'object_words': object_memory}
+    finally:
+        qmp.command('cont')
 
 
 def main():
@@ -94,6 +134,7 @@ def main():
                 'scanout': scanout(qmp), 'switches': qmp.get('native-mcu-switch-state'),
                 'mcu': qmp.get('native-mcu-state'), 'graphics': graphics_summary(qmp),
                 'cpus': cpu_pcs(qmp), 'io': qmp.get('native-mcu-io-state'),
+                'key_consumer_memory': key_consumer_memory(qmp),
             }
             if args.matrix_pair:
                 qmp.set('mcu-pin-shorts', args.matrix_pair)
@@ -104,7 +145,7 @@ def main():
             summary['pressed'] = {
                 'scanout': scanout(qmp), 'switches': qmp.get('native-mcu-switch-state'),
                 'mcu': qmp.get('native-mcu-state'), 'graphics': graphics_summary(qmp),
-                'cpus': cpu_pcs(qmp),
+                'cpus': cpu_pcs(qmp), 'key_consumer_memory': key_consumer_memory(qmp),
             }
             if args.matrix_pair:
                 qmp.set('mcu-pin-shorts', '')
@@ -115,7 +156,7 @@ def main():
             summary['after'] = {
                 'scanout': scanout(qmp), 'switches': qmp.get('native-mcu-switch-state'),
                 'mcu': qmp.get('native-mcu-state'), 'graphics': graphics_summary(qmp),
-                'cpus': cpu_pcs(qmp),
+                'cpus': cpu_pcs(qmp), 'key_consumer_memory': key_consumer_memory(qmp),
             }
             print('after', interrupts(qmp), flush=True)
             qmp.command('quit')

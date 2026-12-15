@@ -117,9 +117,29 @@
         "3": "0x082013d4"
       },
       "note": "Holding G1 low from machine creation did not populate the display layer."
+    },
+    "main_key_dispatch": {
+      "run": "action-keymem-016",
+      "qemu_sha256": "5939467f1e160e7172103687ce6fbbebadae1a29c3d19fe98db3a2cb451a4864",
+      "menu_report_offset": "0x43",
+      "key_state_address": "0x0a033636ac",
+      "key_state_word_address": "0x0a033636b0",
+      "key_state_word": [
+        0,
+        32768,
+        0
+      ],
+      "derived_state_words_changed": 7,
+      "callback": "0x40d56c3c",
+      "callback_object": "0xa0282e200",
+      "callback_object_words_changed": 5,
+      "graphics_packets_before": 2465,
+      "graphics_packets_after": 2465,
+      "scanout_frames": 0,
+      "conclusion": "The genuine MCU report reaches the main firmware key state, derived state and registered application callback object. No UI page or graphics submission follows."
     }
   },
-  "current_blocker": "The genuine EX MCU emits a valid MENU report, but the main firmware does not submit a new graphics command or populate the scanout layer descriptor. CPU3 remains parked on the service-semaphore acquire load.",
+  "current_blocker": "The MENU report reaches the main key state and registered application controller object, while no page transition or graphics packet is produced. Investigation should move to application state-machine scheduling and graphics-layer initialization after controller input processing.",
   "limits": [
     "No display frame or menu rendering yet",
     "No LiveView",
