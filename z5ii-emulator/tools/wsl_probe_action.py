@@ -48,6 +48,8 @@ def main():
     p.add_argument('--max-wait', type=float, default=150)
     p.add_argument('--press-seconds', type=float, default=2)
     p.add_argument('--settle-seconds', type=float, default=20)
+    p.add_argument('--post-active-ticks', type=int, default=0,
+                   help='wait for this many additional 33ms scanout ticks before injecting the key')
     args = p.parse_args()
     if bool(args.matrix_pair) == bool(args.raw_pin):
         raise SystemExit('choose exactly one of --matrix-pair or --raw-pin')
@@ -75,12 +77,16 @@ def main():
             qmp = QMP(qmp_path)
             qmp.command('qmp_capabilities')
             started = time.monotonic()
+            activation_ticks = None
             while True:
                 state = interrupts(qmp)
                 summary['waits'].append({'elapsed': round(time.monotonic() - started, 1), **state})
                 print('wait', summary['waits'][-1], flush=True)
                 if state['active'] and state['ticks'] > 0:
-                    break
+                    if activation_ticks is None:
+                        activation_ticks = state['ticks']
+                    if state['ticks'] - activation_ticks >= args.post_active_ticks:
+                        break
                 if time.monotonic() - started >= args.max_wait:
                     raise RuntimeError('scanout did not become active before timeout')
                 time.sleep(2)

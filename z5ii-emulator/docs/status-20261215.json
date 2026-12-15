@@ -92,6 +92,16 @@
       "startup_write_value": "0xff0000",
       "waiting_read_pc": "0x082013d4",
       "granted": false
+    },
+    "long_menu_action": {
+      "run": "action-long-001",
+      "post_active_ticks": 120,
+      "ticks_before_click": 124,
+      "ticks_after_release": 165,
+      "frames": 0,
+      "graphics_packets_before": 2465,
+      "graphics_packets_after": 2465,
+      "note": "Waiting about four additional virtual seconds did not populate the display layer."
     }
   },
   "current_blocker": "The genuine EX MCU emits a valid MENU report, but the main firmware does not submit a new graphics command or populate the scanout layer descriptor. CPU3 remains parked on the service-semaphore acquire load.",
