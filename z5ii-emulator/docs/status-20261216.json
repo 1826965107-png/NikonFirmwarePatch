@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "date": "2026-12-16",
+  "scope": "offline_emulator_research",
+  "firmware_unchanged": true,
+  "physical_camera_verified": false,
+  "eg_load_address": "0x40160000",
+  "qemu_sha256": "5939467f1e160e7172103687ce6fbbebadae1a29c3d19fe98db3a2cb451a4864",
+  "read_only_trace_plugin_sha256": "62812715f33c3fd4ddc7da362300cc6376d87a3e4ad0744970870266153b0525",
+  "corrections": [
+    {
+      "topic": "event_queue",
+      "previous_conclusion_withdrawn": "The global application event queue slot 0xa033854f8 was empty and events were discarded.",
+      "current_evidence": {
+        "initializer_call_site": "0x40d573e4",
+        "initializer_entry": "0x40d61ddc",
+        "store_instruction": "0x40d61e08",
+        "queue_slot": "0xa033854f8",
+        "queue_object": "0xa0282e200",
+        "key_event_path": [
+          "0x40d62010",
+          "0x40d626d4",
+          "0x40d56110",
+          "0x40d5297c"
+        ]
+      }
+    }
+  ],
+  "sensor_model_profile": {
+    "path": "profiles/z5ii-eg-mcu-002-sensors.json",
+    "added_properties": [
+      "eye-peer-model=on",
+      "imu-model=on"
+    ],
+    "imu_reads": 4620,
+    "imu_writes": 27,
+    "eye_peer_writes": 7,
+    "i2c_monitor_waits_resolved": [
+      "ch3 address 0x38",
+      "ch3 address 0x68"
+    ],
+    "new_monitor_address": "ch3 address 0x48",
+    "display_source_still_zero": true,
+    "scanout": {
+      "active": true,
+      "frames": 0,
+      "width": 0,
+      "height": 0
+    }
+  },
+  "priority_one_key_scan": {
+    "tool": "tools/wsl_probe_keyscan.py",
+    "matrix_intersections_tested": 21,
+    "max_graphics_packet_delta": 0,
+    "max_scanout_frame_delta": 0,
+    "name_assignment_status": "F10-F2 as MENU remains unverified for Z5 II"
+  },
+  "display_path": {
+    "layer_writer": "0x402b5638",
+    "composition_entries": [
+      "0x402cbbd8",
+      "0x402d7490"
+    ],
+    "observed_hit_counts": {
+      "0x402b5638": 0,
+      "0x402cbbd8": 0,
+      "0x402d7490": 0
+    },
+    "interpretation": "UI composition path was not invoked in the recorded baseline or key-action runs; this does not prove a hardware defect."
+  },
+  "i2c_48_probe": {
+    "channel": 3,
+    "address": "0x48",
+    "direction": "read",
+    "length": 3,
+    "driver_init": "0x40c905f0",
+    "wrapper_call_site": "0x40c90708",
+    "wrapper": "0x40ca8368",
+    "high_level_submit": "0x40ca7fa4",
+    "worker": "0x40ca85bc",
+    "controller_entry": "0x40c17360",
+    "controller_address_register_write": "0x40c17438",
+    "device_identity": "unresolved"
+  },
+  "limitations": [
+    "Offline QEMU only",
+    "Synthetic hardware models do not establish physical behavior",
+    "No display frame produced"
+  ]
+}

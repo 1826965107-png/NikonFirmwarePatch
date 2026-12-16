@@ -16,8 +16,10 @@ ROOT = Path(__file__).resolve().parents[1]
 QEMU = '/home/z8lab/z8-qemu/.build/build/qemu-system-aarch64'
 QOM_PROPERTIES = [
     'graphics-state', 'serial-state', 'adc-state', 'task1500-control-state',
-    'engine1548-scanout-state', 'raw-pipeline-state', 'runtime-clock-state',
-    'native-mcu-state', 'native-mcu-io-state', 'native-mcu-panel-state',
+    'engine1548-state', 'engine1548-source-state', 'engine1548-scanout-state',
+    'raw-pipeline-state', 'runtime-clock-state',
+        'native-mcu-state', 'native-mcu-io-state', 'native-mcu-panel-state',
+    'imu-state', 'eye-gpio-state',
 ]
 
 
@@ -58,6 +60,8 @@ def main():
     p.add_argument('--profile', default='profiles/z5ii-eg-boot-progress.json')
     p.add_argument('--tag', required=True)
     p.add_argument('--seconds', type=int, default=15)
+    p.add_argument('--plugin', action='append', default=[],
+                   help='optional QEMU TCG plugin argument string')
     args = p.parse_args()
 
     profile = json.loads((ROOT / args.profile).read_text(encoding='utf-8'))
@@ -74,6 +78,10 @@ def main():
         '-monitor', 'none', '-no-reboot',
         '-qmp', f'unix:{qmp_path},server=on,wait=off',
     ]
+    for plugin in args.plugin:
+        command.extend(['-plugin', f'file={plugin}'])
+    if args.plugin:
+        command.extend(['-d', 'plugin', '-D', str(out / 'plugin.log')])
     with (out / 'stdout.log').open('wb') as stdout, (out / 'stderr.log').open('wb') as stderr:
         proc = subprocess.Popen(command, stdout=stdout, stderr=stderr)
         qmp = None
