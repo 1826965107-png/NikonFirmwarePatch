@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "date": "2026-12-18",
+  "scope": "offline_emulator_research",
+  "firmware_unchanged": true,
+  "physical_camera_verified": false,
+  "qemu_version": "11.1.1",
+  "build": "v21",
+  "sha256": {
+    "firmware_c120": "96fa8c2d735864c4c612dee498818f2e3b6911458b13ad55befcfe9ffdf35af9",
+    "v14_board_source": "7aa37626ac1a4f82e366299112e23f8d669f271dd8070a25da85204e7acb9666",
+    "base_sdhci_source": "5b2cc5c6ee0fda2cb4189e375df1143269d15a759e3b706278b397b57ffb88ba",
+    "base_sd_source": "766d98837ade76862ede71435777c8db46cfd62babc4f8b0b6e2c238502593c7",
+    "public_patch": "19d3922746603ca15a00741f67bb90f8a42a49be229a5aaae132f97d8e1bd70e",
+    "tested_qemu": "683850d77aa437a7c1c555465408fbc45a034d72bc73e26adb1a038e3f20f7f9",
+    "initial_card": "e38fd5353c7ee9cb540360841c9793a882d36f7c8ee8b55183be6f435cba8d1d",
+    "mbr": "5cebda63562224c82e3d68537e78f32a3b9571e184591a26f0dd4c3478a9ee2b",
+    "final_bgra_pixels": "3340e1a711fec89541807f66f0364c997aa1931b5846cefec235d16303985991"
+  },
+  "per_run": {
+    "read_blocks": 479,
+    "write_blocks": 781,
+    "changed_lbas": [4096, 6144, 6656, 6912, 7424],
+    "root_entries": ["NIKON001.DSC", "DCIM", "NIKON"],
+    "fsck_exfat_exit": 0,
+    "unknown_or_reject": 0,
+    "empty_buffer_warnings": 4,
+    "resolution": [1024, 682],
+    "nonblack_pixels": 37266
+  },
+  "runs": [
+    {
+      "input": "none",
+      "final_frame": 207,
+      "scanout_time_ns": 8066564173,
+      "final_card_sha256": "67accd51e2c22c1723f5cf8fe433f2651f66628719ce8b1b078de7a26f8bf608"
+    },
+    {
+      "input": "F10-F2 twice",
+      "final_frame": 329,
+      "scanout_time_ns": 12134315992,
+      "final_card_sha256": "a70d5fcbec0349e0226a34484f3e796c7c2298bfc57aa50ff947c2082e8284be",
+      "sample_frames": [195, 202, 219, 242, 249, 266, 289],
+      "mcu_offset_0x43": [0, 1, 0, 0, 1, 0, 0]
+    }
+  ],
+  "shooting_overlay_visible": true,
+  "card_error_visible_at_end": false,
+  "menu_verified": false,
+  "sensor_live_view_verified": false,
+  "photo_capture_verified": false
+}

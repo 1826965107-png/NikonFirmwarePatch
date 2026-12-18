@@ -1,0 +1,171 @@
+diff --git a/hw/arm/nikon-z8-lab.c b/hw/arm/nikon-z8-lab.c
+--- a/hw/arm/nikon-z8-lab.c
++++ b/hw/arm/nikon-z8-lab.c
+@@ -30,6 +30,7 @@
+ #include "hw/core/qdev-properties.h"
+ #include "hw/core/sysbus.h"
+ #include "hw/sd/sdhci.h"
++void z5ii_bind_pio(DeviceState *host);
+ #include "hw/sd/sd.h"
+ #include "system/blockdev.h"
+ #include "hw/pci/pci_host.h"
+@@ -1755,6 +1756,17 @@
+     {0, 0x14098040, 8}, {0, 0x140d0040, 12}, {0x140100e0, 0, 1},
+ };
+
++/* C1.20: 402e9c3c -> 402a7594 -> 40c161e8.
++ * Offline board wiring for an open socket switch with a pull-up. Change
++ * just the physical input latch on an edge. No read override or IRQ. */
++static void z5ii_socket_contact(void *opaque, int pin, int level)
++{
++    NikonZ8State *board = opaque;
++    uint32_t *port = &board->syscon[0x100c / 4];
++    *port = deposit32(*port, pin, 1, !!level);
++    fprintf(stderr, "Z5CONTACT port=3 pin=%d level=%d\n", pin, level);
++}
++
+ static void provision_bus_windows(NikonZ8State *s)
+ {
+     /* Explicit lab hypothesis: default 128 MiB local apertures. Groups 1/2
+@@ -1814,6 +1826,20 @@
+                 }
+                 if (s->lpcm_ram_aperture_fixture && group==10 && entry<4) {
+                     words[1]=(UINT64_C(1)<<36)-MACHINE(s)->ram_size;
++                }
++                /* Z5 II C1.20 402e9434 selects group 12, ports 140..155.
++                 * Pair even/odd for the two DMA directions. The first pair
++                 * covers work RAM per the PT0/1 SD dma-offset tuple. Retain
++                 * remaining 128 MiB ports above it without overlap. */
++                if (group == 12 && bank == 1 &&
++                    object_dynamic_cast(OBJECT(s), TYPE_NIKON_Z5II_LAB)) {
++                    unsigned pair = entry / 2;
++                    if (pair == 0) {
++                        words[0] = 0x40000000;
++                        words[1] = (1ULL << 36) - MACHINE(s)->ram_size;
++                    } else {
++                        words[0] = 0x80000000u + (pair-1)*0x08000000u;
++                    }
+                 }
+                 if (group == 16) {
+                     words[0] = 0x80000000;
+@@ -21154,6 +21180,14 @@
+     }
+     if (s->bootstrap_fixtures && size == 4 && syscon_retention(s, addr)) {
+         uint32_t value = z8_mcu_gpio_read(s, addr, s->syscon[(addr - 0x0d150000) / 4]);
++        if (addr == 0x0d15100c && current_cpu &&
++            ARM_CPU(current_cpu)->env.xregs[30] == 0x402a75b0) {
++            static unsigned samples;
++            if (samples++ < 16) {
++                fprintf(stderr, "Z5DETECT pc=%" PRIx64 " sample=%u\n",
++                        ARM_CPU(current_cpu)->env.pc, (value >> 1) & 1);
++            }
++        }
+         if (s->eye_gpio_enabled && addr == 0x0d15100c) {
+             value = (value & ~0x2000u) | (s->eye_gpio_level ? 0x2000u : 0);
+         }
+@@ -22517,6 +22551,16 @@
+         }
+         if (addr == 0x0d151234 && s->primary_d980_live_single_model) {
+             raw_pipeline_source_pad_write(s, value);
++        }
++        /* P3.1 is a board input in the offline single-card harness.
++         * Its external level is independent of writes to the output latch.
++         * Exclude this input from the GPIO upper-half output write mask. */
++        if (addr == 0x0d15100c && (value & (1u << 17)) &&
++            object_dynamic_cast(OBJECT(s), TYPE_NIKON_Z5II_LAB)) {
++            fprintf(stderr, "Z5CONTACT gpio-output pc=%" PRIx64 " data=%x old=%x\n",
++                    current_cpu ? ARM_CPU(current_cpu)->env.pc : 0,
++                    (unsigned)value, s->syscon[0x100c/4]);
++            value &= ~(1u << 17);
+         }
+         value = z8_mcu_gpio_write(s, addr, value);
+         s->syscon[(addr - 0x0d150000) / 4] = value;
+@@ -23677,11 +23721,30 @@
+          * IRQ 132 is an initial Z8-derived lab hypothesis pending Z5 II
+          * wiring evidence; the standard registers are modeled, not cards. */
+         DeviceState *sd=qdev_new(TYPE_SYSBUS_SDHCI);
++        if (object_dynamic_cast(OBJECT(s), TYPE_NIKON_Z5II_LAB)) {
++            MemoryRegion *bus = g_new0(MemoryRegion, 1);
++            MemoryRegion *ram = g_new0(MemoryRegion, 1);
++            z5ii_bind_pio(sd);
++            memory_region_init(bus, OBJECT(s), "z5ii-sd1-dma", 1ULL << 32);
++            memory_region_init_alias(ram, OBJECT(s), "z5ii-sd1-ram",
++                                     machine->ram, 0, machine->ram_size);
++            memory_region_add_subregion(bus, 0x40000000, ram);
++            object_property_set_link(OBJECT(sd), "dma", OBJECT(bus), &error_fatal);
++        }
+         qdev_prop_set_uint8(sd,"sd-spec-version",3);
+         sysbus_realize_and_unref(SYS_BUS_DEVICE(sd),&error_fatal);
+         sysbus_mmio_map_overlap(SYS_BUS_DEVICE(sd),0,0x17820000,1);
+         sysbus_connect_irq(SYS_BUS_DEVICE(sd),0,qdev_get_gpio_in(gic,132-32));
+         if (object_dynamic_cast(OBJECT(s), TYPE_NIKON_Z5II_LAB)) {
++            /* Only one slot has a backend in this experiment. A second
++             * IF_SD backend is unsupported and must not be silently ignored. */
++            if (drive_get(IF_SD, 0, 1)) {
++                error_report("Z5II single-card test needs an empty other socket");
++                exit(1);
++            }
++            qemu_irq detect = qemu_allocate_irq(z5ii_socket_contact, s, 1);
++            qemu_irq_raise(detect);
++            qemu_free_irq(detect);
+             DriveInfo *sd_di = drive_get(IF_SD, 0, 0);
+             if (sd_di) {
+                 BlockBackend *sd_blk = blk_by_legacy_dinfo(sd_di);
+diff --git a/hw/sd/sdhci.c b/hw/sd/sdhci.c
+--- a/hw/sd/sdhci.c
++++ b/hw/sd/sdhci.c
+@@ -334,6 +334,13 @@
+
+ #define BLOCK_SIZE_MASK (4 * KiB - 1)
+
++void z5ii_bind_pio(DeviceState *host);
++static DeviceState *z5ii_host;
++void z5ii_bind_pio(DeviceState *host)
++{
++    z5ii_host = host;
++}
++
+ static void sdhci_send_command(SDHCIState *s)
+ {
+     SDRequest request;
+@@ -793,6 +800,13 @@
+
+         get_adma_description(s, &dscr);
+         trace_sdhci_adma_loop(dscr.addr, dscr.length, dscr.attr);
++        if (DEVICE(s) == z5ii_host) {
++            fprintf(stderr, "Z5ADMA desc=%" PRIx64 " data=%" PRIx64
++                    " len=%u attr=%x count=%u cmd=%u arg=%x\n",
++                    (uint64_t)s->admasysaddr, (uint64_t)dscr.addr,
++                    (unsigned)dscr.length, (unsigned)dscr.attr, s->blkcnt,
++                    s->cmdreg >> 8, s->argument);
++        }
+
+         if ((dscr.attr & SDHC_ADMA_ATTR_VALID) == 0) {
+             /* Indicate that error occurred in ST_FDS state */
+@@ -1397,7 +1411,9 @@
+         error_setg(errp, "Only Spec v2/v3 are supported");
+         return;
+     }
+-    s->version = (SDHC_HCVER_VENDOR << 8) | (s->sd_spec_version - 1);
++    /* C1.20 40293810 validates ADMA2 capability and vendor revision. */
++    unsigned vendor = DEVICE(s) == z5ii_host ? 1 : SDHC_HCVER_VENDOR;
++    s->version = (vendor << 8) | (s->sd_spec_version - 1);
+
+     sdhci_check_capareg(s, errp);
+     if (*errp) {
+diff --git a/hw/sd/sd.c b/hw/sd/sd.c
+--- a/hw/sd/sd.c
++++ b/hw/sd/sd.c
+@@ -2252,8 +2252,10 @@
+ /* ACMD22 */
+ static sd_rsp_type_t sd_acmd_SEND_NUM_WR_BLOCKS(SDState *sd, SDRequest req)
+ {
+-    return sd_cmd_to_sendingdata(sd, req, 0,
+-                                 &sd->blk_written, sizeof(sd->blk_written));
++    /* ACMD22 transmits the actual 32-bit count in wire order.
++     * sd_cmd_to_sendingdata copies these bytes into sd->data. */
++    uint32_t count = cpu_to_be32(sd->blk_written);
++    return sd_cmd_to_sendingdata(sd, req, 0, &count, sizeof(count));
+ }
+
+ /* ACMD23 */
